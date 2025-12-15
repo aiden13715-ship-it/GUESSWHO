@@ -1,0 +1,1588 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AI Guess Who? — Final++</title>
+<style>
+  :root{
+    --bg1:#0b1020; --bg2:#1b1033;
+    --card:rgba(255,255,255,.08);
+    --stroke:rgba(255,255,255,.14);
+    --text:#eef2ff; --muted:rgba(238,242,255,.78);
+    --good:rgba(80,255,160,.55); --bad:rgba(255,80,80,.55);
+    --shadow:0 20px 60px rgba(0,0,0,.50);
+    --r:18px;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; min-height:100vh;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    color:var(--text);
+    background:
+      radial-gradient(1200px 600px at 18% 8%, rgba(140,90,255,.25), transparent 60%),
+      radial-gradient(900px 500px at 82% 0%, rgba(70,200,255,.18), transparent 55%),
+      linear-gradient(160deg, var(--bg1), var(--bg2));
+    display:grid; place-items:center;
+    overflow-x:hidden;
+  }
+  .app{width:min(1250px,95vw); padding:18px}
+  .screen{display:none}
+  .screen.active{display:block}
+
+  .panel{
+    background:var(--card);
+    border:1px solid var(--stroke);
+    border-radius:var(--r);
+    padding:16px;
+    box-shadow:var(--shadow);
+    backdrop-filter: blur(10px);
+  }
+  h1,h2,h3{margin:0 0 10px}
+  h2{font-size:18px}
+  .muted{font-size:13px; color:var(--muted); line-height:1.35}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}
+  .hr{height:1px; background:rgba(255,255,255,.12); margin:12px 0}
+
+  button, select, input{
+    border:1px solid rgba(255,255,255,.18);
+    background:rgba(255,255,255,.10);
+    color:var(--text);
+    border-radius:14px;
+    padding:10px 12px;
+    font-weight:800;
+    cursor:pointer;
+  }
+  input{font-weight:700}
+  button:hover{background:rgba(255,255,255,.14)}
+  button:disabled{opacity:.55; cursor:not-allowed}
+  .btn-good{border-color:rgba(80,255,160,.35)}
+  .btn-bad{border-color:rgba(255,80,80,.35)}
+  .btn-ghost{background:rgba(0,0,0,.18)}
+  .tag{
+    display:inline-block;
+    font-size:12px;
+    padding:6px 10px;
+    border-radius:999px;
+    border:1px solid rgba(255,255,255,.14);
+    background:rgba(255,255,255,.08);
+    color:var(--muted);
+  }
+  .controls{display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between}
+  .leftControls{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+
+  /* INTRO bubble title */
+  .intro{ text-align:center; position:relative; overflow:hidden; padding:24px 16px 18px }
+  .bubble-title{
+    font-size: clamp(48px, 8vw, 96px);
+    font-weight: 950;
+    letter-spacing: 2px;
+    line-height: .95;
+    display:inline-block;
+    color:#f7f8ff;
+    text-shadow: 0 3px 0 rgba(0,0,0,.35), 0 14px 34px rgba(0,0,0,.42);
+    transform: translateY(90px) scale(.2) rotate(-6deg);
+    opacity:0;
+    animation: shootIn 820ms cubic-bezier(.15,.85,.2,1.05) forwards;
+    margin:10px 0 14px;
+  }
+  .bubble-title span{
+    display:inline-block;
+    padding: 6px 14px;
+    border-radius: 26px;
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.18);
+  }
+  @keyframes shootIn{
+    0% { transform: translateY(90px) scale(.2) rotate(-6deg); opacity:0; }
+    65%{ transform: translateY(-8px) scale(1.08) rotate(2deg); opacity:1; }
+    100%{ transform: translateY(0) scale(1) rotate(0deg); opacity:1; }
+  }
+  .bubbles{ position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+  .bubble{
+    position:absolute;
+    width: 12px; height: 12px;
+    border-radius:999px;
+    background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.95), rgba(255,255,255,.15));
+    border:1px solid rgba(255,255,255,.18);
+    opacity:0;
+    animation: floatUp 1.6s ease-out forwards;
+  }
+  @keyframes floatUp{
+    0%{ transform: translateY(40px) scale(.6); opacity:0; }
+    15%{ opacity:.9; }
+    100%{ transform: translateY(-240px) scale(1.2); opacity:0; }
+  }
+
+  /* Boards */
+  .row{display:grid; grid-template-columns:1fr 1fr; gap:14px}
+  @media (max-width: 980px){ .row{grid-template-columns:1fr} }
+  .boardTitle{display:flex; align-items:center; justify-content:space-between; gap:10px}
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:10px;
+    margin-top:10px;
+  }
+  @media (max-width: 560px){ .grid{grid-template-columns:repeat(2,1fr)} }
+  .char{
+    background:rgba(0,0,0,.22);
+    border:1px solid rgba(255,255,255,.14);
+    border-radius:16px;
+    padding:10px;
+    user-select:none;
+    text-align:center;
+    position:relative;
+    transition: transform .08s ease, background .12s ease, opacity .12s ease;
+  }
+  .char.clickable{cursor:pointer}
+  .char.clickable:hover{background:rgba(255,255,255,.08)}
+  .char.clickable:active{transform:scale(.99)}
+  .char.elim{opacity:.28; filter: grayscale(1); transform: scale(.98)}
+  .char.elim.pop{animation: popOut .24s ease-out}
+  @keyframes popOut{ 0%{ transform: scale(1) } 70%{ transform: scale(.92) rotate(-1deg)} 100%{ transform: scale(.98)} }
+  .avatar{
+    width:56px; height:56px;
+    border-radius:50%;
+    margin:0 auto 8px;
+    display:grid; place-items:center;
+    font-size:26px;
+    border:2px solid rgba(255,255,255,.35);
+    box-shadow: 0 10px 22px rgba(0,0,0,.25);
+  }
+  .name{font-weight:900; letter-spacing:.2px}
+  .mini{font-size:12px; color:var(--muted); margin-top:4px; line-height:1.2}
+  .badge{
+    position:absolute; top:8px; right:8px;
+    font-size:11px;
+    padding:4px 7px;
+    border-radius:999px;
+    border:1px solid rgba(255,255,255,.14);
+    background:rgba(255,255,255,.08);
+    color:var(--muted);
+  }
+
+  .toast{
+    margin-top:10px;
+    padding:10px 12px;
+    border-radius:14px;
+    border:1px solid rgba(255,255,255,.14);
+    background:rgba(0,0,0,.25);
+    font-size:13px;
+    display:none;
+  }
+  .toast.show{display:block}
+  .log{
+    font-family: ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+    font-size:12px;
+    background:rgba(0,0,0,.28);
+    border:1px solid rgba(255,255,255,.12);
+    border-radius:14px;
+    padding:10px;
+    max-height:240px;
+    overflow:auto;
+    line-height:1.35;
+    color:rgba(238,242,255,.88);
+  }
+
+  /* Privacy overlay */
+  .cover{
+    position:absolute; inset:0;
+    display:none;
+    place-items:center;
+    background:rgba(0,0,0,.72);
+    border-radius:16px;
+    border:1px solid rgba(255,255,255,.18);
+    z-index:3;
+    padding:14px;
+    text-align:center;
+  }
+  .cover.show{display:grid}
+  .cover h2{margin:0 0 6px}
+  .cover .muted{max-width:360px}
+
+  /* Modal */
+  .modalBack{
+    position:fixed; inset:0;
+    background:rgba(0,0,0,.55);
+    display:none;
+    place-items:center;
+    padding:14px;
+    z-index:10;
+  }
+  .modalBack.show{display:grid}
+  .modal{
+    width:min(800px, 94vw);
+    background:rgba(18,22,40,.92);
+    border:1px solid rgba(255,255,255,.16);
+    border-radius:18px;
+    box-shadow:0 22px 70px rgba(0,0,0,.60);
+    padding:16px;
+  }
+  .two{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  @media(max-width:780px){ .two{grid-template-columns:1fr} }
+  .table{
+    width:100%;
+    border-collapse:collapse;
+    font-size:13px;
+  }
+  .table td,.table th{
+    border-bottom:1px solid rgba(255,255,255,.10);
+    padding:8px 6px;
+    text-align:left;
+  }
+
+  /* Winner layout */
+  .winCard{
+    background:rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.12);
+    border-radius:16px;
+    padding:12px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- INTRO -->
+  <div id="screenIntro" class="screen active">
+    <div class="panel intro">
+      <div class="bubbles" id="bubbleField"></div>
+      <div class="bubble-title"><span>GUESS&nbsp;WHO?</span></div>
+      <div class="muted" style="max-width:860px; margin:0 auto 14px;">
+        True PvP privacy • Custom character editor • Score system • Winner screen
+      </div>
+      <div class="controls" style="justify-content:center;">
+        <button id="btnStart" class="btn-good" style="font-size:16px; padding:12px 18px;">Start</button>
+      </div>
+      <div class="muted" style="margin-top:12px;">Single-file • Browser-only • Saves roster</div>
+    </div>
+  </div>
+
+  <!-- SETUP -->
+  <div id="screenSetup" class="screen">
+    <div class="panel">
+      <h2>Choose Mode + Options</h2>
+      <div class="muted">Then play Rock–Paper–Scissors to decide who goes first.</div>
+
+      <div class="hr"></div>
+
+      <div class="controls">
+        <div class="leftControls">
+          <button id="modeAI" class="btn-good">Player vs AI</button>
+          <button id="modePVP">Player vs Player</button>
+          <span class="tag" id="modeTag">Mode: not selected</span>
+        </div>
+        <div class="leftControls">
+          <span class="tag">AI Difficulty</span>
+          <select id="aiDiff">
+            <option value="smart" selected>Smart (best split)</option>
+            <option value="random">Random (easier)</option>
+          </select>
+          <button id="btnSound" class="btn-ghost">Sound: ON</button>
+          <button id="btnEditor" class="btn-ghost">Character Editor</button>
+        </div>
+      </div>
+
+      <div class="hr"></div>
+
+      <h2>Rock–Paper–Scissors</h2>
+      <div class="muted" id="rpsHint">Select a mode first.</div>
+
+      <div class="panel" style="margin-top:10px;">
+        <div class="two">
+          <div>
+            <div class="tag" id="rpsP1Tag">P1: waiting</div>
+            <div class="leftControls" style="margin-top:8px; width:100%;">
+              <button id="p1Rock">P1 Rock ✊</button>
+              <button id="p1Paper">P1 Paper ✋</button>
+              <button id="p1Scissors">P1 Scissors ✌️</button>
+            </div>
+          </div>
+          <div>
+            <div class="tag" id="rpsP2Tag">P2/AI: waiting</div>
+            <div class="leftControls" style="margin-top:8px; width:100%;">
+              <button id="p2Rock">P2 Rock ✊</button>
+              <button id="p2Paper">P2 Paper ✋</button>
+              <button id="p2Scissors">P2 Scissors ✌️</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="toast" id="rpsToast"></div>
+
+        <div class="controls" style="margin-top:10px; justify-content:space-between;">
+          <button id="btnRpsReset">Reset RPS</button>
+          <button id="btnGoGame" class="btn-good" disabled>Go to Game</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME -->
+  <div id="screenGame" class="screen">
+    <div class="row">
+
+      <!-- P1 BOARD -->
+      <div class="panel" style="position:relative;">
+        <div class="boardTitle">
+          <div>
+            <h2>P1 Board</h2>
+            <div class="muted">P1’s candidate board for guessing opponent.</div>
+          </div>
+          <div class="leftControls">
+            <span class="tag" id="p1Remain">Remaining: -</span>
+            <span class="tag" id="p1Score">Score: 0</span>
+            <button id="btnHideP1" class="btn-ghost">Hide</button>
+          </div>
+        </div>
+        <div class="grid" id="gridP1"></div>
+
+        <div class="cover" id="coverP1">
+          <div>
+            <h2>P1 Board Hidden</h2>
+            <div class="muted">Tap “Show” when it’s your turn.</div>
+            <div class="hr"></div>
+            <button id="btnShowP1" class="btn-good">Show</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- P2/AI BOARD -->
+      <div class="panel" style="position:relative;">
+        <div class="boardTitle">
+          <div>
+            <h2 id="oppTitle">P2/AI Board</h2>
+            <div class="muted">Opponent’s candidate board for guessing P1.</div>
+          </div>
+          <div class="leftControls">
+            <span class="tag" id="p2Remain">Remaining: -</span>
+            <span class="tag" id="p2Score">Score: 0</span>
+            <button id="btnHideP2" class="btn-ghost">Hide</button>
+          </div>
+        </div>
+        <div class="grid" id="gridP2"></div>
+
+        <div class="cover" id="coverP2">
+          <div>
+            <h2>Opponent Board Hidden</h2>
+            <div class="muted">Tap “Show” when it’s your turn.</div>
+            <div class="hr"></div>
+            <button id="btnShowP2" class="btn-good">Show</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="hr"></div>
+
+    <div class="panel">
+      <div class="controls">
+        <div class="leftControls">
+          <span class="tag" id="turnTag">Turn: -</span>
+          <span class="tag" id="modeTag2">Mode: -</span>
+          <span class="tag" id="diffTag2">AI: -</span>
+          <span class="tag" id="qCountTag">Questions: 0</span>
+        </div>
+        <div class="leftControls">
+          <button id="btnUndo" class="btn-ghost" disabled>Undo Last Answer</button>
+          <button id="btnPass" class="btn-good">Pass / Privacy Screen</button>
+          <button id="btnRestart" class="btn-bad">Restart</button>
+        </div>
+      </div>
+
+      <div class="hr"></div>
+
+      <div class="controls">
+        <div class="leftControls" style="flex:1;">
+          <select id="questionSelect" style="min-width:320px; flex:1;"></select>
+          <button id="btnAsk" class="btn-good">Ask</button>
+        </div>
+        <div class="leftControls">
+          <button id="btnYes" class="btn-good" disabled>Answer YES</button>
+          <button id="btnNo" class="btn-bad" disabled>Answer NO</button>
+        </div>
+      </div>
+
+      <div class="controls" style="margin-top:10px;">
+        <div class="leftControls" style="flex:1;">
+          <select id="guessSelect" style="min-width:320px; flex:1;"></select>
+          <button id="btnGuess" class="btn-good">Guess</button>
+        </div>
+        <div class="leftControls">
+          <span class="tag" id="hintTag">Hint: secrets are private via pass screens</span>
+        </div>
+      </div>
+
+      <div class="toast" id="gameToast"></div>
+
+      <div class="hr"></div>
+
+      <div class="muted"><b>Game Log</b></div>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- PRIVACY PASS SCREEN -->
+<div class="modalBack" id="passBack">
+  <div class="modal">
+    <h2 id="passTitle">Pass the device</h2>
+    <div class="muted" id="passText">Hand the device to the next player. Then press Continue.</div>
+    <div class="hr"></div>
+    <div class="controls" style="justify-content:space-between;">
+      <span class="tag mono" id="passStatus">Privacy mode on ✅</span>
+      <button id="btnContinue" class="btn-good">Continue</button>
+    </div>
+    <div class="muted" style="margin-top:10px;">
+      Tip: This prevents the other player from seeing your board state on a shared screen.
+    </div>
+  </div>
+</div>
+
+<!-- CHARACTER EDITOR -->
+<div class="modalBack" id="editorBack">
+  <div class="modal">
+    <div class="controls">
+      <h2 style="margin:0;">Custom Character Editor</h2>
+      <div class="leftControls">
+        <button id="btnResetRoster" class="btn-bad">Reset to Default</button>
+        <button id="btnCloseEditor" class="btn-good">Close</button>
+      </div>
+    </div>
+    <div class="muted">Add characters to increase creativity points. Saved in localStorage.</div>
+    <div class="hr"></div>
+
+    <div class="two">
+      <div class="panel">
+        <h3 style="margin:0 0 10px;">Add / Update Character</h3>
+        <div class="muted">Click a row to load it for editing.</div>
+        <div class="hr"></div>
+
+        <div class="leftControls" style="width:100%;">
+          <input id="edName" placeholder="Name" style="flex:1; min-width:140px;" />
+          <input id="edEmoji" placeholder="Emoji (🙂)" style="width:140px;" />
+        </div>
+
+        <div class="leftControls" style="margin-top:10px; width:100%;">
+          <select id="edGender" style="flex:1;">
+            <option value="F">Female (F)</option>
+            <option value="M">Male (M)</option>
+          </select>
+          <select id="edHair" style="flex:1;">
+            <option>Black</option><option>Blonde</option><option>Brown</option><option>Red</option>
+          </select>
+        </div>
+
+        <div class="leftControls" style="margin-top:10px; width:100%; flex-wrap:wrap;">
+          <label class="tag"><input type="checkbox" id="edGlasses" /> Glasses</label>
+          <label class="tag"><input type="checkbox" id="edHat" /> Hat</label>
+          <label class="tag"><input type="checkbox" id="edBeard" /> Beard</label>
+          <label class="tag"><input type="checkbox" id="edEarrings" /> Earrings</label>
+          <label class="tag"><input type="checkbox" id="edSmile" /> Smile</label>
+        </div>
+
+        <div class="controls" style="margin-top:12px;">
+          <span class="tag mono" id="edStatus">New character</span>
+          <div class="leftControls">
+            <button id="btnSaveChar" class="btn-good">Save</button>
+            <button id="btnNewChar" class="btn-ghost">New</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3 style="margin:0 0 10px;">Roster</h3>
+        <div class="muted">Total characters: <span id="rosterCount">0</span></div>
+        <div class="hr"></div>
+        <div style="max-height:320px; overflow:auto;">
+          <table class="table" id="rosterTable">
+            <thead>
+              <tr><th>Name</th><th>Traits</th><th>Actions</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="muted" style="margin-top:10px;">
+          Tip: 12+ characters feels best.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- WINNER SCREEN -->
+<div class="modalBack" id="winBack">
+  <div class="modal">
+    <div class="controls">
+      <h2 id="winTitle" style="margin:0;">Game Over</h2>
+      <span class="tag mono" id="winMode">Mode: -</span>
+    </div>
+    <div class="muted" id="winSubtitle">Results</div>
+
+    <div class="hr"></div>
+
+    <div class="two">
+      <div class="winCard">
+        <h3 style="margin:0 0 6px;">P1</h3>
+        <div class="muted">Secret: <span class="mono" id="winSecretP1">-</span></div>
+        <div class="muted">Score: <span class="mono" id="winScoreP1">0</span></div>
+        <div class="muted">Remaining candidates: <span class="mono" id="winRemainP1">-</span></div>
+      </div>
+      <div class="winCard">
+        <h3 style="margin:0 0 6px;" id="winP2Label">P2</h3>
+        <div class="muted">Secret: <span class="mono" id="winSecretP2">-</span></div>
+        <div class="muted">Score: <span class="mono" id="winScoreP2">0</span></div>
+        <div class="muted">Remaining candidates: <span class="mono" id="winRemainP2">-</span></div>
+      </div>
+    </div>
+
+    <div class="hr"></div>
+
+    <div class="winCard">
+      <div class="muted">Total Questions Asked: <span class="mono" id="winQuestions">0</span></div>
+      <div class="muted" id="aiReportBlock" style="margin-top:8px; display:none;">
+        <b>AI Reasoning Report</b>
+        <div class="mono" id="aiReportText" style="margin-top:6px; white-space:pre-wrap;"></div>
+      </div>
+    </div>
+
+    <div class="hr"></div>
+
+    <div class="controls">
+      <button id="btnPlayAgain" class="btn-good">Play Again</button>
+      <button id="btnBackToSetup" class="btn-ghost">Back to Setup</button>
+      <button id="btnCloseWin" class="btn-ghost">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+
+  /* ---------- Sound ---------- */
+  class Sound {
+    constructor(){ this.on = true; this.ctx = null; }
+    beep(type="tap"){
+      if(!this.on) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      try{
+        if(!this.ctx) this.ctx = new AudioCtx();
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.connect(g); g.connect(this.ctx.destination);
+        const now = this.ctx.currentTime;
+
+        let f1=520, f2=700, dur=.10;
+        if(type==="whoosh"){ f1=240; f2=820; dur=.16; }
+        if(type==="good"){ f1=660; f2=1040; dur=.14; }
+        if(type==="bad"){ f1=240; f2=140; dur=.18; }
+        if(type==="question"){ f1=420; f2=520; dur=.12; }
+
+        o.frequency.setValueAtTime(f1, now);
+        o.frequency.exponentialRampToValueAtTime(Math.max(1,f2), now+dur);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.18, now+0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now+dur);
+        o.type="triangle";
+        o.start(now);
+        o.stop(now+dur+0.02);
+      }catch{ /* ignore */ }
+    }
+  }
+
+  /* ---------- Character Store ---------- */
+  class CharacterStore {
+    constructor(storageKey="guesswho_roster_v2"){
+      this.storageKey = storageKey;
+      this.defaultRoster = CharacterStore.makeDefault();
+      this.roster = this.load() ?? this.defaultRoster;
+      this.ensureIds();
+    }
+    static makeDefault(){
+      return [
+        {id:1,  name:"Nova",  gender:"F", hair:"Black",  glasses:true,  hat:false, beard:false, earrings:true,  smile:true,  emoji:"🧠"},
+        {id:2,  name:"Jax",   gender:"M", hair:"Blonde", glasses:false, hat:true,  beard:false, earrings:false, smile:true,  emoji:"😎"},
+        {id:3,  name:"Mira",  gender:"F", hair:"Red",    glasses:false, hat:false, beard:false, earrings:true,  smile:false, emoji:"🎨"},
+        {id:4,  name:"Omar",  gender:"M", hair:"Black",  glasses:true,  hat:false, beard:true,  earrings:false, smile:true,  emoji:"🧔"},
+        {id:5,  name:"Piper", gender:"F", hair:"Brown",  glasses:true,  hat:true,  beard:false, earrings:false, smile:true,  emoji:"🎧"},
+        {id:6,  name:"Kai",   gender:"M", hair:"Red",    glasses:false, hat:false, beard:false, earrings:true,  smile:false, emoji:"🔥"},
+        {id:7,  name:"Zoe",   gender:"F", hair:"Blonde", glasses:false, hat:true,  beard:false, earrings:true,  smile:true,  emoji:"🌟"},
+        {id:8,  name:"Theo",  gender:"M", hair:"Brown",  glasses:true,  hat:false, beard:true,  earrings:false, smile:false, emoji:"📚"},
+        {id:9,  name:"Luna",  gender:"F", hair:"Black",  glasses:false, hat:false, beard:false, earrings:false, smile:true,  emoji:"🌙"},
+        {id:10, name:"Rex",   gender:"M", hair:"Black",  glasses:false, hat:true,  beard:true,  earrings:false, smile:true,  emoji:"🧢"},
+        {id:11, name:"Skye",  gender:"F", hair:"Red",    glasses:true,  hat:false, beard:false, earrings:true,  smile:false, emoji:"☁️"},
+        {id:12, name:"Beck",  gender:"M", hair:"Blonde", glasses:true,  hat:false, beard:false, earrings:true,  smile:true,  emoji:"⚡"},
+        {id:13, name:"Ivy",   gender:"F", hair:"Brown",  glasses:false, hat:true,  beard:false, earrings:false, smile:false, emoji:"🍃"},
+        {id:14, name:"Nico",  gender:"M", hair:"Red",    glasses:true,  hat:true,  beard:false, earrings:false, smile:false, emoji:"🧩"},
+        {id:15, name:"Aria",  gender:"F", hair:"Blonde", glasses:true,  hat:false, beard:false, earrings:true,  smile:true,  emoji:"🎵"},
+        {id:16, name:"Finn",  gender:"M", hair:"Brown",  glasses:false, hat:false, beard:true,  earrings:true,  smile:true,  emoji:"🏄"},
+      ];
+    }
+    ensureIds(){
+      const used = new Set();
+      let next = 1;
+      for(const c of this.roster){
+        if(!Number.isFinite(c.id) || used.has(c.id)){
+          while(used.has(next)) next++;
+          c.id = next;
+        }
+        used.add(c.id);
+      }
+    }
+    load(){
+      try{
+        const raw = localStorage.getItem(this.storageKey);
+        if(!raw) return null;
+        const data = JSON.parse(raw);
+        return Array.isArray(data) ? data : null;
+      }catch{ return null; }
+    }
+    save(){ try{ localStorage.setItem(this.storageKey, JSON.stringify(this.roster)); }catch{} }
+    reset(){ this.roster = CharacterStore.makeDefault(); this.ensureIds(); this.save(); }
+    all(){ return this.roster.slice(); }
+    byId(id){ return this.roster.find(c=>c.id===id) || null; }
+    upsert(char){
+      if(Number.isFinite(char.id)){
+        const idx = this.roster.findIndex(c=>c.id===char.id);
+        if(idx>=0){ this.roster[idx]=char; this.save(); return; }
+      }
+      const used = new Set(this.roster.map(c=>c.id));
+      let next=1; while(used.has(next)) next++;
+      char.id = next;
+      this.roster.push(char);
+      this.save();
+    }
+    delete(id){ this.roster = this.roster.filter(c=>c.id!==id); this.save(); }
+  }
+
+  /* ---------- Game ---------- */
+  class GuessWhoGame {
+    constructor(store){ this.store = store; this.reset(); }
+    reset(){
+      this.mode = null;           // "AI" or "PVP"
+      this.aiDiff = "smart";      // "smart" or "random"
+      this.first = null;          // "P1" or "P2"
+      this.turn = null;           // "P1" or "P2"
+      this.secretP1 = null;
+      this.secretP2 = null;       // P2 or AI
+      this.pending = null;        // { askedBy, qIndex }
+      this.gameOver = false;
+
+      this.qCount = 0;
+
+      // score system
+      this.scoreP1 = 100;
+      this.scoreP2 = 100;
+
+      const ids = this.store.all().map(c=>c.id);
+      this.candForP1 = new Set(ids);
+      this.candForP2 = new Set(ids);
+
+      this.undoStack = []; // snapshots
+      this.aiReport = { used: [], eliminated: [], finalCand: [] };
+
+      this.endState = null; // {win, winnerLabel, summary}
+    }
+    questions(){
+      return [
+        {key:"glasses",  label:"Does your character wear glasses?", type:"bool"},
+        {key:"hat",      label:"Does your character wear a hat?", type:"bool"},
+        {key:"beard",    label:"Does your character have a beard?", type:"bool"},
+        {key:"earrings", label:"Does your character have earrings?", type:"bool"},
+        {key:"smile",    label:"Is your character smiling?", type:"bool"},
+        {key:"gender",   label:"Is your character female?", type:"enum", yesValue:"F"},
+        {key:"hair",     label:"Does your character have black hair?", type:"enum", yesValue:"Black"},
+        {key:"hair",     label:"Does your character have blonde hair?", type:"enum", yesValue:"Blonde"},
+        {key:"hair",     label:"Does your character have brown hair?", type:"enum", yesValue:"Brown"},
+        {key:"hair",     label:"Does your character have red hair?", type:"enum", yesValue:"Red"},
+      ];
+    }
+    evalQ(ch,q){
+      if(q.type==="bool") return !!ch[q.key];
+      if(q.type==="enum") return ch[q.key] === q.yesValue;
+      return false;
+    }
+    applyFilter(set,q,answerYes){
+      const eliminated=[];
+      for(const id of Array.from(set)){
+        const ch = this.store.byId(id);
+        if(!ch){ set.delete(id); eliminated.push(id); continue; }
+        const wouldYes = this.evalQ(ch,q);
+        if(answerYes){ if(!wouldYes){ set.delete(id); eliminated.push(id); } }
+        else { if(wouldYes){ set.delete(id); eliminated.push(id); } }
+      }
+      return eliminated;
+    }
+    pickAIQuestionIndex(){
+      const qs = this.questions();
+      if(this.aiDiff==="random") return Math.floor(Math.random()*qs.length);
+      const remaining = Array.from(this.candForP2).map(id=>this.store.byId(id)).filter(Boolean);
+      let bestIdx=0, bestScore=-Infinity;
+      qs.forEach((q,idx)=>{
+        let yes=0,no=0;
+        for(const ch of remaining){ this.evalQ(ch,q) ? yes++ : no++; }
+        if(yes===0 || no===0) return;
+        const total=yes+no;
+        const balance = 1 - Math.abs(yes-no)/total;
+        const elimPotential = Math.max(yes,no)/total;
+        const score = balance + 0.15*elimPotential;
+        if(score>bestScore){ bestScore=score; bestIdx=idx; }
+      });
+      return bestIdx;
+    }
+    ask(qIndex){
+      if(this.gameOver) return { ok:false, msg:"Game over." };
+      if(!this.secretP1 || !this.secretP2) return { ok:false, msg:"Pick secrets first." };
+      if(this.pending) return { ok:false, msg:"Answer the pending question first." };
+      if(this.mode==="AI" && this.turn==="P2") return { ok:false, msg:"It’s AI’s turn." };
+
+      this.pending = { askedBy:this.turn, qIndex };
+
+      // scoring: ask costs 5
+      if(this.turn==="P1") this.scoreP1 -= 5; else this.scoreP2 -= 5;
+      this.qCount += 1;
+
+      return { ok:true, q:this.questions()[qIndex], askedBy:this.turn };
+    }
+    answer(answerYes){
+      if(this.gameOver) return { ok:false, msg:"Game over." };
+      if(!this.pending) return { ok:false, msg:"No question to answer." };
+
+      const qs = this.questions();
+      const { askedBy, qIndex } = this.pending;
+      const q = qs[qIndex];
+
+      // snapshot for undo
+      this.undoStack.push({
+        candForP1: Array.from(this.candForP1),
+        candForP2: Array.from(this.candForP2),
+        scoreP1: this.scoreP1, scoreP2: this.scoreP2,
+        qCount: this.qCount,
+        pending: this.pending
+      });
+
+      const setToFilter = (askedBy==="P1") ? this.candForP1 : this.candForP2;
+      const before = setToFilter.size;
+      const eliminated = this.applyFilter(setToFilter, q, !!answerYes);
+      const after = setToFilter.size;
+      const elimCount = before - after;
+
+      // scoring: +1 per eliminated for asker
+      if(askedBy==="P1") this.scoreP1 += elimCount; else this.scoreP2 += elimCount;
+
+      // AI report when AI asked (askedBy==="P2" in AI mode)
+      if(this.mode==="AI" && askedBy==="P2"){
+        this.aiReport.used.push(q.label);
+        this.aiReport.eliminated.push(elimCount);
+        this.aiReport.finalCand = Array.from(this.candForP2);
+      }
+
+      this.pending = null;
+
+      return { ok:true, askedBy, q, eliminated, before, after, elimCount, contradiction:(after===0) };
+    }
+    undo(){
+      if(this.undoStack.length===0) return { ok:false, msg:"Nothing to undo." };
+      const snap = this.undoStack.pop();
+      this.candForP1 = new Set(snap.candForP1);
+      this.candForP2 = new Set(snap.candForP2);
+      this.scoreP1 = snap.scoreP1;
+      this.scoreP2 = snap.scoreP2;
+      this.qCount = snap.qCount;
+      this.pending = null;
+      return { ok:true };
+    }
+    guess(guessId){
+      if(this.gameOver) return { ok:false, msg:"Game over." };
+      if(!this.secretP1 || !this.secretP2) return { ok:false, msg:"Pick secrets first." };
+      if(this.pending) return { ok:false, msg:"Answer pending question first." };
+
+      const guesser = this.turn;
+      const targetSecret = (guesser==="P1") ? this.secretP2 : this.secretP1;
+      const win = (guessId === targetSecret);
+
+      // scoring: win +50, wrong -50
+      if(win){
+        if(guesser==="P1") this.scoreP1 += 50; else this.scoreP2 += 50;
+      }else{
+        if(guesser==="P1") this.scoreP1 -= 50; else this.scoreP2 -= 50;
+      }
+
+      this.gameOver = true;
+
+      const winnerLabel = win
+        ? (guesser==="P1" ? "P1" : (this.mode==="AI" ? "AI" : "P2"))
+        : (guesser==="P1" ? (this.mode==="AI" ? "AI" : "P2") : "P1");
+
+      this.endState = { win, winnerLabel, guesser, guessId, targetSecret };
+
+      return { ok:true, win, winnerLabel, guesser, guessId, targetSecret };
+    }
+  }
+
+  /* ---------- UI ---------- */
+  class UI {
+    constructor(game, store, sound){
+      this.game = game;
+      this.store = store;
+      this.sound = sound;
+      this.rps = { p1:null, p2:null };
+      this.pickMode = null; // "P1" | "P2"
+      this.prevElimP1 = [];
+      this.prevElimP2 = [];
+      this.turnStarted = false;
+      this.init();
+    }
+
+    /* Intro bubbles */
+    shootBubbles(){
+      const field = $("bubbleField");
+      field.innerHTML = "";
+      for(let i=0;i<30;i++){
+        const b = document.createElement("div");
+        b.className = "bubble";
+        b.style.left = (Math.random()*100)+"%";
+        b.style.bottom = (-10+Math.random()*30)+"px";
+        const size = 8 + Math.random()*16;
+        b.style.width = b.style.height = size+"px";
+        b.style.animationDelay = (Math.random()*260)+"ms";
+        field.appendChild(b);
+      }
+    }
+
+    showScreen(id){
+      ["screenIntro","screenSetup","screenGame"].forEach(s=>$(s).classList.remove("active"));
+      $(id).classList.add("active");
+    }
+
+    toast(msg, kind="info"){
+      const el = $("gameToast");
+      el.textContent = msg;
+      el.classList.add("show");
+      el.style.borderColor =
+        kind==="good" ? "rgba(80,255,160,.45)" :
+        kind==="bad" ? "rgba(255,80,80,.45)" :
+        "rgba(255,255,255,.14)";
+      setTimeout(()=>el.classList.remove("show"), 1700);
+    }
+    rpsToast(msg, kind="info"){
+      const el = $("rpsToast");
+      el.textContent = msg;
+      el.classList.add("show");
+      el.style.borderColor =
+        kind==="good" ? "rgba(80,255,160,.45)" :
+        kind==="bad" ? "rgba(255,80,80,.45)" :
+        "rgba(255,255,255,.14)";
+      setTimeout(()=>el.classList.remove("show"), 1700);
+    }
+    logLine(msg){
+      const d = document.createElement("div");
+      d.textContent = msg;
+      $("log").prepend(d);
+    }
+
+    avatarGradient(ch){
+      const hues = {Black:210, Blonde:55, Brown:28, Red:5};
+      const h = (hues[ch.hair] ?? 200) + (ch.id*11)%40;
+      return `linear-gradient(135deg, hsla(${h},85%,70%,.95), hsla(${(h+70)%360},85%,60%,.85))`;
+    }
+    portrait(ch){
+      const acc = [];
+      if(ch.hat) acc.push("🧢");
+      if(ch.glasses) acc.push("👓");
+      if(ch.beard) acc.push("🧔");
+      if(ch.earrings) acc.push("✨");
+      const base = ch.emoji || "🙂";
+      return acc.length ? (base + acc.slice(0,2).join("")) : base;
+    }
+
+    tileFor(ch, inSet, justElim, clickable, onClick){
+      const d = document.createElement("div");
+      d.className = "char" + (inSet ? "" : " elim") + (justElim ? " pop" : "") + (clickable ? " clickable" : "");
+      const av = document.createElement("div");
+      av.className = "avatar";
+      av.style.background = this.avatarGradient(ch);
+      av.textContent = this.portrait(ch);
+      const name = document.createElement("div");
+      name.className = "name";
+      name.textContent = ch.name;
+      const mini = document.createElement("div");
+      mini.className = "mini";
+      mini.textContent = `${ch.gender} • Hair:${ch.hair} • ${ch.glasses?"Glasses":"No glasses"} • ${ch.hat?"Hat":"No hat"}`;
+      const badge = document.createElement("div");
+      badge.className = "badge";
+      badge.textContent = inSet ? "IN" : "OUT";
+      d.appendChild(av); d.appendChild(name); d.appendChild(mini); d.appendChild(badge);
+      if(clickable) d.addEventListener("click", onClick);
+      return d;
+    }
+
+    renderBoards(){
+      const roster = this.store.all();
+      const g1 = $("gridP1");
+      const g2 = $("gridP2");
+      g1.innerHTML = "";
+      g2.innerHTML = "";
+
+      const isPickingP1 = (this.pickMode==="P1");
+      const isPickingP2 = (this.pickMode==="P2");
+
+      for(const ch of roster){
+        const t1 = this.tileFor(
+          ch,
+          this.game.candForP1.has(ch.id),
+          this.prevElimP1.includes(ch.id),
+          isPickingP1,
+          () => this.pickSecret("P1", ch.id)
+        );
+        const t2 = this.tileFor(
+          ch,
+          this.game.candForP2.has(ch.id),
+          this.prevElimP2.includes(ch.id),
+          isPickingP2,
+          () => this.pickSecret("P2", ch.id)
+        );
+        g1.appendChild(t1);
+        g2.appendChild(t2);
+      }
+
+      $("p1Remain").textContent = "Remaining: " + this.game.candForP1.size;
+      $("p2Remain").textContent = "Remaining: " + this.game.candForP2.size;
+      $("p1Score").textContent = "Score: " + this.game.scoreP1;
+      $("p2Score").textContent = "Score: " + this.game.scoreP2;
+      $("qCountTag").textContent = "Questions: " + this.game.qCount;
+
+      this.prevElimP1 = [];
+      this.prevElimP2 = [];
+    }
+
+    fillDropdowns(){
+      const qs = $("questionSelect");
+      qs.innerHTML = "";
+      this.game.questions().forEach((q,i)=>{
+        const o = document.createElement("option");
+        o.value = String(i);
+        o.textContent = q.label;
+        qs.appendChild(o);
+      });
+      const gs = $("guessSelect");
+      gs.innerHTML = "";
+      for(const ch of this.store.all()){
+        const o = document.createElement("option");
+        o.value = String(ch.id);
+        o.textContent = ch.name;
+        gs.appendChild(o);
+      }
+    }
+
+    updateHUD(){
+      $("modeTag2").textContent = "Mode: " + (this.game.mode==="AI" ? "Player vs AI" : "Player vs Player");
+      $("diffTag2").textContent = "AI: " + (this.game.mode==="AI" ? this.game.aiDiff.toUpperCase() : "N/A");
+      $("oppTitle").textContent = (this.game.mode==="AI") ? "AI Board" : "P2 Board";
+
+      const who = this.game.turn==="P1" ? "P1" : (this.game.mode==="AI" ? "AI" : "P2");
+      $("turnTag").textContent = this.game.gameOver ? "Game Over" : ("Turn (asking): " + who);
+
+      $("btnUndo").disabled = (this.game.undoStack.length === 0) || this.game.gameOver;
+
+      const secretsReady = !!(this.game.secretP1 && this.game.secretP2);
+      const canAsk = secretsReady && !this.game.pending && !this.game.gameOver;
+      const canAnswer = secretsReady && !!this.game.pending && !this.game.gameOver;
+
+      $("btnAsk").disabled = !canAsk || (this.game.mode==="AI" && this.game.turn==="P2");
+      $("btnGuess").disabled = !secretsReady || !!this.game.pending || this.game.gameOver;
+      $("btnYes").disabled = !canAnswer;
+      $("btnNo").disabled = !canAnswer;
+
+      $("hintTag").textContent =
+        !secretsReady ? "Hint: use pass screens to pick secrets" :
+        this.game.pending ? "Answer the pending question" :
+        this.game.gameOver ? "Game over" :
+        "Ask or guess";
+
+      // PvP: auto-cover the opponent board by turn
+      if(this.game.mode==="PVP" && secretsReady && !this.game.gameOver){
+        if(this.game.turn==="P1"){
+          $("coverP1").classList.remove("show");
+          $("coverP2").classList.add("show");
+        }else{
+          $("coverP2").classList.remove("show");
+          $("coverP1").classList.add("show");
+        }
+      }
+    }
+
+    /* Pass screen */
+    showPass(title, text){
+      $("passTitle").textContent = title;
+      $("passText").textContent = text;
+      $("passBack").classList.add("show");
+    }
+    hidePass(){ $("passBack").classList.remove("show"); }
+
+    /* Winner screen */
+    showWinner(){
+      const p1Secret = this.store.byId(this.game.secretP1);
+      const p2Secret = this.store.byId(this.game.secretP2);
+
+      const p2Label = (this.game.mode==="AI") ? "AI" : "P2";
+
+      $("winTitle").textContent = this.game.endState
+        ? (this.game.endState.winnerLabel + " Wins!")
+        : "Game Over";
+
+      $("winMode").textContent = "Mode: " + (this.game.mode==="AI" ? "Player vs AI" : "Player vs Player");
+      $("winSubtitle").textContent = "Secrets revealed + final scores";
+
+      $("winP2Label").textContent = p2Label;
+
+      $("winSecretP1").textContent = p1Secret ? `${p1Secret.emoji} ${p1Secret.name}` : "(missing)";
+      $("winSecretP2").textContent = p2Secret ? `${p2Secret.emoji} ${p2Secret.name}` : "(missing)";
+      $("winScoreP1").textContent = String(this.game.scoreP1);
+      $("winScoreP2").textContent = String(this.game.scoreP2);
+      $("winRemainP1").textContent = String(this.game.candForP1.size);
+      $("winRemainP2").textContent = String(this.game.candForP2.size);
+      $("winQuestions").textContent = String(this.game.qCount);
+
+      // AI report block
+      const showAI = (this.game.mode==="AI");
+      $("aiReportBlock").style.display = showAI ? "block" : "none";
+      if(showAI){
+        const lines = [];
+        if(this.game.aiReport.used.length===0){
+          lines.push("AI did not get a full turn (or the game ended early).");
+        }else{
+          this.game.aiReport.used.forEach((q,i)=>{
+            lines.push(`Q${i+1}: ${q} | eliminated: ${this.game.aiReport.eliminated[i]}`);
+          });
+          const finalNames = this.game.aiReport.finalCand.map(id=>this.store.byId(id)?.name).filter(Boolean);
+          lines.push("Final AI candidates: " + (finalNames.length ? finalNames.join(", ") : "(none)"));
+        }
+        $("aiReportText").textContent = lines.join("\n");
+      }
+
+      $("winBack").classList.add("show");
+    }
+    hideWinner(){ $("winBack").classList.remove("show"); }
+
+    /* Secret pick flow: true PvP privacy */
+    startSecretPickFlow(){
+      this.turnStarted = false;
+      this.game.secretP1 = null;
+      this.game.secretP2 = null;
+      const ids = this.store.all().map(c=>c.id);
+      this.game.candForP1 = new Set(ids);
+      this.game.candForP2 = new Set(ids);
+      this.game.pending = null;
+      this.game.gameOver = false;
+      this.game.undoStack = [];
+      this.game.aiReport = { used: [], eliminated: [], finalCand: [] };
+      this.game.endState = null;
+
+      $("log").innerHTML = "";
+      this.logLine("SCORING: Ask -5, Eliminations +1 each, Win +50, Wrong guess -50.");
+      this.fillDropdowns();
+      this.renderBoards();
+      this.updateHUD();
+
+      this.pickMode = "P1";
+      this.showPass("P1: Pick Your Secret", "P1 only. Press Continue, then click a secret on the LEFT board.");
+    }
+
+    pickSecret(which, id){
+      if(this.pickMode !== which) return;
+
+      if(which==="P1"){
+        this.game.secretP1 = id;
+        this.pickMode = null;
+        this.sound.beep("good");
+        this.logLine("SETUP: P1 secret selected (hidden).");
+        this.renderBoards();
+        this.updateHUD();
+
+        if(this.game.mode==="AI"){
+          // AI secret auto
+          const ids = this.store.all().map(c=>c.id);
+          this.game.secretP2 = ids[Math.floor(Math.random()*ids.length)];
+          this.logLine("SETUP: AI secret selected (hidden).");
+          this.sound.beep("good");
+          this.showPass("Ready!", `${this.game.first} goes first. Press Continue to start.`);
+        }else{
+          // pass to P2 selection
+          this.pickMode = "P2";
+          this.showPass("Pass to P2", "P2 only. Press Continue, then click a secret on the RIGHT board.");
+        }
+      }else{
+        // P2 secret
+        this.game.secretP2 = id;
+        this.pickMode = null;
+        this.sound.beep("good");
+        this.logLine("SETUP: P2 secret selected (hidden).");
+        this.renderBoards();
+        this.updateHUD();
+        this.showPass("Ready!", `${this.game.first} goes first. Press Continue to start.`);
+      }
+    }
+
+    beginTurn(){
+      this.updateHUD();
+      this.renderBoards();
+
+      if(!(this.game.secretP1 && this.game.secretP2)) return;
+      if(this.game.gameOver) return;
+
+      // PvP: pass overlay each turn
+      if(this.game.mode==="PVP"){
+        const who = (this.game.turn==="P1") ? "P1" : "P2";
+        this.showPass(`Pass to ${who}`, `${who}, press Continue when ready. Opponent board is covered.`);
+      }
+
+      // AI auto-ask if AI's turn
+      if(this.game.mode==="AI" && this.game.turn==="P2" && !this.game.pending){
+        const qIndex = this.game.pickAIQuestionIndex();
+        // mimic ask scoring
+        this.game.pending = { askedBy:"P2", qIndex };
+        this.game.scoreP2 -= 5;
+        this.game.qCount += 1;
+
+        const q = this.game.questions()[qIndex];
+        this.logLine("AI asks: " + q.label);
+        this.toast("AI asks: " + q.label, "info");
+        this.sound.beep("question");
+        this.updateHUD();
+      }
+    }
+
+    nextTurn(){
+      this.game.turn = (this.game.turn==="P1") ? "P2" : "P1";
+      this.beginTurn();
+    }
+
+    handleAsk(){
+      const idx = Number($("questionSelect").value);
+      const r = this.game.ask(idx);
+      if(!r.ok){ this.toast(r.msg, "bad"); this.sound.beep("bad"); return; }
+      const who = (this.game.turn==="P1") ? "P1" : (this.game.mode==="AI" ? "AI" : "P2");
+      this.logLine(`${who} asks: ${r.q.label}`);
+      this.toast(`${who} asks: ${r.q.label}`, "info");
+      this.sound.beep("question");
+      this.updateHUD();
+      this.renderBoards();
+    }
+
+    handleAnswer(answerYes){
+      const r = this.game.answer(answerYes);
+      if(!r.ok){ this.toast(r.msg, "bad"); this.sound.beep("bad"); return; }
+      const ans = answerYes ? "YES" : "NO";
+      this.logLine(`Answer: ${ans} → eliminated ${r.elimCount}`);
+      this.toast(`Answer: ${ans} → eliminated ${r.elimCount}`, answerYes ? "good" : "info");
+      this.sound.beep(answerYes ? "good" : "tap");
+
+      // pop animation on asker's board
+      if(r.askedBy==="P1"){ this.prevElimP1 = r.eliminated; this.prevElimP2 = []; }
+      else{ this.prevElimP2 = r.eliminated; this.prevElimP1 = []; }
+
+      if(r.contradiction){
+        this.toast("Contradiction: 0 candidates remain. Use Undo and re-answer.", "bad");
+        this.sound.beep("bad");
+        this.logLine("WARNING: Contradiction detected (0 candidates). Undo recommended.");
+      }
+
+      this.renderBoards();
+      this.updateHUD();
+
+      // hint when 1 remains
+      const set = (r.askedBy==="P1") ? this.game.candForP1 : this.game.candForP2;
+      if(set.size===1){
+        const only = Array.from(set)[0];
+        const nm = this.store.byId(only)?.name || ("#" + only);
+        const asker = (r.askedBy==="P1") ? "P1" : (this.game.mode==="AI" ? "AI" : "P2");
+        this.logLine(`SYSTEM: Only one candidate remains for ${asker}: ${nm}`);
+      }
+
+      this.nextTurn();
+    }
+
+    handleGuess(){
+      const guessId = Number($("guessSelect").value);
+      const r = this.game.guess(guessId);
+      if(!r.ok){ this.toast(r.msg, "bad"); this.sound.beep("bad"); return; }
+
+      const guesserName = (r.guesser==="P1") ? "P1" : (this.game.mode==="AI" ? "AI" : "P2");
+      const guessName = this.store.byId(guessId)?.name || ("#" + guessId);
+      const secretName = this.store.byId(r.targetSecret)?.name || ("#" + r.targetSecret);
+
+      if(r.win){
+        this.logLine(`GAME OVER: ${guesserName} wins! Guessed ${guessName}.`);
+        this.toast(`${guesserName} wins! Guessed ${guessName} ✅`, "good");
+        this.sound.beep("good");
+      }else{
+        this.logLine(`GAME OVER: ${guesserName} loses. Guessed ${guessName}. Secret was ${secretName}.`);
+        this.toast(`${guesserName} loses ❌ (secret was ${secretName})`, "bad");
+        this.sound.beep("bad");
+      }
+
+      this.updateHUD();
+      this.renderBoards();
+
+      // show winner modal
+      this.showWinner();
+    }
+
+    /* Editor */
+    openEditor(){
+      this.renderRosterTable();
+      $("editorBack").classList.add("show");
+      this.sound.beep("tap");
+    }
+    closeEditor(){
+      $("editorBack").classList.remove("show");
+      // if roster changed, re-sync candidate sets (only safe when not mid-game secrets)
+      this.fillDropdowns();
+      this.renderBoards();
+      this.updateHUD();
+    }
+    renderRosterTable(){
+      const tbody = $("rosterTable").querySelector("tbody");
+      tbody.innerHTML = "";
+      const roster = this.store.all();
+      $("rosterCount").textContent = String(roster.length);
+
+      roster.forEach(ch=>{
+        const tr = document.createElement("tr");
+        const tName = document.createElement("td");
+        tName.textContent = `${ch.emoji || "🙂"} ${ch.name}`;
+        const tTraits = document.createElement("td");
+        tTraits.textContent = `${ch.gender}, ${ch.hair}, ${ch.glasses?"Gls ":""}${ch.hat?"Hat ":""}${ch.beard?"Beard ":""}${ch.earrings?"Ear ":""}${ch.smile?"Smile":""}`.trim() || "—";
+        const tAct = document.createElement("td");
+
+        const btnLoad = document.createElement("button");
+        btnLoad.className = "btn-ghost";
+        btnLoad.textContent = "Edit";
+        btnLoad.addEventListener("click", ()=> this.loadEditor(ch.id));
+
+        const btnDel = document.createElement("button");
+        btnDel.className = "btn-bad";
+        btnDel.textContent = "Delete";
+        btnDel.style.marginLeft = "8px";
+        btnDel.addEventListener("click", ()=>{
+          this.store.delete(ch.id);
+          this.renderRosterTable();
+          this.sound.beep("bad");
+        });
+
+        tAct.appendChild(btnLoad);
+        tAct.appendChild(btnDel);
+
+        tr.appendChild(tName);
+        tr.appendChild(tTraits);
+        tr.appendChild(tAct);
+        tbody.appendChild(tr);
+      });
+    }
+    loadEditor(id){
+      const ch = this.store.byId(id);
+      if(!ch) return;
+      $("edStatus").textContent = "Editing ID " + id;
+      $("edStatus").dataset.id = String(id);
+
+      $("edName").value = ch.name;
+      $("edEmoji").value = ch.emoji || "🙂";
+      $("edGender").value = ch.gender;
+      $("edHair").value = ch.hair;
+
+      $("edGlasses").checked = !!ch.glasses;
+      $("edHat").checked = !!ch.hat;
+      $("edBeard").checked = !!ch.beard;
+      $("edEarrings").checked = !!ch.earrings;
+      $("edSmile").checked = !!ch.smile;
+
+      this.sound.beep("tap");
+    }
+    newEditor(){
+      $("edStatus").textContent = "New character";
+      $("edStatus").dataset.id = "";
+      $("edName").value = "";
+      $("edEmoji").value = "🙂";
+      $("edGender").value = "F";
+      $("edHair").value = "Black";
+      $("edGlasses").checked = false;
+      $("edHat").checked = false;
+      $("edBeard").checked = false;
+      $("edEarrings").checked = false;
+      $("edSmile").checked = true;
+      this.sound.beep("tap");
+    }
+    saveEditor(){
+      const name = $("edName").value.trim();
+      const emoji = ($("edEmoji").value.trim() || "🙂").slice(0,3);
+      if(!name){
+        $("edStatus").textContent = "Name is required!";
+        this.sound.beep("bad");
+        return;
+      }
+      const idRaw = $("edStatus").dataset.id;
+      const id = idRaw ? Number(idRaw) : NaN;
+
+      const ch = {
+        id: Number.isFinite(id) ? id : undefined,
+        name, emoji,
+        gender: $("edGender").value,
+        hair: $("edHair").value,
+        glasses: $("edGlasses").checked,
+        hat: $("edHat").checked,
+        beard: $("edBeard").checked,
+        earrings: $("edEarrings").checked,
+        smile: $("edSmile").checked,
+      };
+
+      this.store.upsert(ch);
+      $("edStatus").textContent = Number.isFinite(id) ? ("Saved ID " + id) : "Saved new character!";
+      this.renderRosterTable();
+      this.sound.beep("good");
+    }
+
+    /* Mode + RPS */
+    resetRPS(){
+      this.rps = { p1:null, p2:null };
+      $("btnGoGame").disabled = true;
+      $("rpsP1Tag").textContent = "P1: waiting";
+      $("rpsP2Tag").textContent = this.game.mode==="AI" ? "AI: waiting" : "P2: waiting";
+    }
+    setMode(mode){
+      this.game.mode = mode;
+      $("modeTag").textContent = "Mode: " + (mode==="AI" ? "Player vs AI" : "Player vs Player");
+      $("rpsHint").textContent = mode==="AI"
+        ? "P1 picks, then AI auto-picks. Winner goes first."
+        : "P1 picks, then P2 picks. Winner goes first.";
+      this.resetRPS();
+      this.sound.beep("tap");
+    }
+    rpsWinner(a,b){
+      if(a===b) return "TIE";
+      if((a==="rock"&&b==="scissors")||(a==="paper"&&b==="rock")||(a==="scissors"&&b==="paper")) return "P1";
+      return "P2";
+    }
+    resolveRPS(){
+      if(!this.game.mode){ this.rpsToast("Pick a mode first.","bad"); this.sound.beep("bad"); return; }
+      if(!this.rps.p1){ this.rpsToast("P1 must choose.","bad"); this.sound.beep("bad"); return; }
+      if(this.game.mode==="PVP" && !this.rps.p2){ this.rpsToast("P2 must choose.","bad"); this.sound.beep("bad"); return; }
+
+      if(this.game.mode==="AI" && !this.rps.p2){
+        const picks=["rock","paper","scissors"];
+        this.rps.p2 = picks[Math.floor(Math.random()*3)];
+        $("rpsP2Tag").textContent = "AI: chose " + this.rps.p2.toUpperCase();
+      }
+
+      const w = this.rpsWinner(this.rps.p1, this.rps.p2);
+      if(w==="TIE"){
+        this.rpsToast(`Tie! Both chose ${this.rps.p1.toUpperCase()}. Pick again.`,"info");
+        this.resetRPS();
+        this.sound.beep("tap");
+        return;
+      }
+
+      this.game.first = w;
+      this.game.turn = w;
+      this.rpsToast(`${w} wins! ${w} goes first.`,"good");
+      this.sound.beep("good");
+      $("btnGoGame").disabled = false;
+    }
+
+    /* Hide/show boards */
+    hideBoard(which){ (which==="P1" ? $("coverP1") : $("coverP2")).classList.add("show"); }
+    showBoard(which){ (which==="P1" ? $("coverP1") : $("coverP2")).classList.remove("show"); }
+
+    /* Start a new match (keeps mode/diff) */
+    startMatch(){
+      this.turnStarted = false;
+
+      // reset game core but keep options
+      const mode = this.game.mode;
+      const diff = this.game.aiDiff;
+      const first = this.game.first;
+      const turn = this.game.turn;
+
+      this.game.reset();
+      this.game.mode = mode;
+      this.game.aiDiff = diff;
+      this.game.first = first;
+      this.game.turn = turn;
+
+      this.pickMode = null;
+      this.prevElimP1 = [];
+      this.prevElimP2 = [];
+      $("log").innerHTML = "";
+
+      this.fillDropdowns();
+      this.renderBoards();
+      this.updateHUD();
+      this.startSecretPickFlow();
+    }
+
+    init(){
+      this.shootBubbles();
+      this.fillDropdowns();
+      this.renderBoards();
+      this.updateHUD();
+
+      // Intro
+      $("btnStart").addEventListener("click", ()=>{
+        this.showScreen("screenSetup");
+        this.sound.beep("whoosh");
+      });
+
+      // Setup
+      $("modeAI").addEventListener("click", ()=> this.setMode("AI"));
+      $("modePVP").addEventListener("click", ()=> this.setMode("PVP"));
+      $("aiDiff").addEventListener("change", (e)=>{ this.game.aiDiff = e.target.value; this.sound.beep("tap"); });
+      $("btnSound").addEventListener("click", ()=>{
+        this.sound.on = !this.sound.on;
+        $("btnSound").textContent = "Sound: " + (this.sound.on ? "ON" : "OFF");
+        this.sound.beep("tap");
+      });
+      $("btnEditor").addEventListener("click", ()=> this.openEditor());
+
+      // RPS
+      $("btnRpsReset").addEventListener("click", ()=>{ this.resetRPS(); this.sound.beep("tap"); });
+
+      const pickP1 = (p)=>{ this.rps.p1=p; $("rpsP1Tag").textContent="P1: chose "+p.toUpperCase(); this.sound.beep("tap"); if(this.game.mode==="AI") this.resolveRPS(); };
+      const pickP2 = (p)=>{ if(this.game.mode!=="PVP") return; this.rps.p2=p; $("rpsP2Tag").textContent="P2: chose "+p.toUpperCase(); this.sound.beep("tap"); this.resolveRPS(); };
+
+      $("p1Rock").addEventListener("click", ()=>pickP1("rock"));
+      $("p1Paper").addEventListener("click", ()=>pickP1("paper"));
+      $("p1Scissors").addEventListener("click", ()=>pickP1("scissors"));
+      $("p2Rock").addEventListener("click", ()=>pickP2("rock"));
+      $("p2Paper").addEventListener("click", ()=>pickP2("paper"));
+      $("p2Scissors").addEventListener("click", ()=>pickP2("scissors"));
+
+      // Go to game (single clean handler)
+      $("btnGoGame").addEventListener("click", ()=>{
+        if(!this.game.mode || !this.game.first) return;
+        this.showScreen("screenGame");
+        this.sound.beep("whoosh");
+        this.startMatch();
+      });
+
+      // Pass screen continue
+      $("btnContinue").addEventListener("click", ()=>{
+        this.hidePass();
+
+        // During secret pick phases, enforce correct board cover
+        if(this.pickMode){
+          if(this.pickMode==="P1"){
+            this.toast("P1: click your secret on the LEFT board.", "info");
+            $("coverP2").classList.add("show");
+            $("coverP1").classList.remove("show");
+          }else{
+            this.toast(this.game.mode==="AI" ? "AI chooses automatically after P1." : "P2: click your secret on the RIGHT board.", "info");
+            $("coverP1").classList.add("show");
+            $("coverP2").classList.remove("show");
+          }
+          this.updateHUD();
+          this.renderBoards();
+          return;
+        }
+
+        // If secrets are ready and turns not started, start first turn
+        if(this.game.secretP1 && this.game.secretP2 && !this.turnStarted){
+          this.turnStarted = true;
+          this.beginTurn();
+          return;
+        }
+
+        // Otherwise it's a normal turn privacy pass
+        this.updateHUD();
+      });
+
+      // Game controls
+      $("btnAsk").addEventListener("click", ()=> this.handleAsk());
+      $("btnYes").addEventListener("click", ()=> this.handleAnswer(true));
+      $("btnNo").addEventListener("click", ()=> this.handleAnswer(false));
+      $("btnGuess").addEventListener("click", ()=> this.handleGuess());
+
+      $("btnUndo").addEventListener("click", ()=>{
+        const r = this.game.undo();
+        if(!r.ok){ this.toast(r.msg,"bad"); this.sound.beep("bad"); return; }
+        this.toast("Undid last answer.","info");
+        this.logLine("UNDO: Restored previous state.");
+        this.sound.beep("tap");
+        this.renderBoards();
+        this.updateHUD();
+      });
+
+      $("btnPass").addEventListener("click", ()=>{
+        this.showPass("Privacy Screen", "Use this to block the screen while handing the device over.");
+        this.sound.beep("tap");
+      });
+
+      // Hide/show buttons
+      $("btnHideP1").addEventListener("click", ()=> this.hideBoard("P1"));
+      $("btnHideP2").addEventListener("click", ()=> this.hideBoard("P2"));
+      $("btnShowP1").addEventListener("click", ()=> this.showBoard("P1"));
+      $("btnShowP2").addEventListener("click", ()=> this.showBoard("P2"));
+
+      // Restart (soft reset to setup)
+      $("btnRestart").addEventListener("click", ()=>{
+        this.hideWinner();
+        $("passBack").classList.remove("show");
+        this.game.reset();
+        this.resetRPS();
+        this.showScreen("screenSetup");
+        this.sound.beep("whoosh");
+      });
+
+      // Editor wiring
+      $("btnCloseEditor").addEventListener("click", ()=> this.closeEditor());
+      $("btnResetRoster").addEventListener("click", ()=>{
+        this.store.reset();
+        this.newEditor();
+        this.renderRosterTable();
+        this.sound.beep("bad");
+      });
+      $("btnSaveChar").addEventListener("click", ()=> this.saveEditor());
+      $("btnNewChar").addEventListener("click", ()=> this.newEditor());
+      this.newEditor();
+
+      // Winner screen buttons
+      $("btnCloseWin").addEventListener("click", ()=> this.hideWinner());
+      $("btnBackToSetup").addEventListener("click", ()=>{
+        this.hideWinner();
+        this.game.reset();
+        this.resetRPS();
+        this.showScreen("screenSetup");
+      });
+      $("btnPlayAgain").addEventListener("click", ()=>{
+        this.hideWinner();
+        // keep same mode/diff/first/turn, start new match
+        this.startMatch();
+        this.sound.beep("whoosh");
+      });
+
+      // Safety net
+      window.addEventListener("error", ()=>{
+        try{
+          this.toast("Unexpected error. Returning to setup safely.", "bad");
+          this.game.reset();
+          this.resetRPS();
+          this.showScreen("screenSetup");
+        }catch{}
+      });
+    }
+  }
+
+  // Boot
+  const sound = new Sound();
+  const store = new CharacterStore();
+  const game = new GuessWhoGame(store);
+  const ui = new UI(game, store, sound);
+
+})();
+</script>
+</body>
+</html>
